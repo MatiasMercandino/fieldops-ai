@@ -1,0 +1,97 @@
+{
+  "name": "Bot de Telegram Base",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "cf1c565d-dc2e-4b47-ba8e-908cf6b485d4",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        380,
+        240
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message.text }}",
+              "value2": "/start"
+            }
+          ]
+        }
+      },
+      "id": "e987c2fb-ef0b-4b1f-bc8a-bf9052d9b23b",
+      "name": "Switch /start",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        600,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "¡Hola! Soy FieldOps AI, tu asistente de registro de partes de trabajo. ¿Qué vamos a reportar hoy?",
+        "additionalFields": {}
+      },
+      "id": "a960959c-6b3a-4467-93e1-7a898b69cfc5",
+      "name": "Telegram (Send Welcome)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        820,
+        140
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Switch /start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch /start": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send Welcome)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "staticData": null,
+  "meta": {},
+  "pinData": {},
+  "active": false
+}

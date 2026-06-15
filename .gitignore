@@ -1,0 +1,22 @@
+# Environment variables (contains sensitive API keys and passwords)
+.env
+
+# Local database and application state directories
+postgres_data/
+n8n_data/
+data/
+
+# Javascript dependencies
+node_modules/
+
+# Test/temp/log files
+*.test.json
+*-test.json
+temp*.json
+*.log
+
+# System/IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

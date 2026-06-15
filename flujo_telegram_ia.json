@@ -1,0 +1,754 @@
+{
+  "name": "Bot de Telegram Completo con IA (State Machine + Postgres + OpenAI)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "cf1c565d-dc2e-4b47-ba8e-908cf6b485d4",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "telegram_id",
+              "value": "={{ $json.message ? $json.message.from.id : $json.callback_query.from.id }}"
+            },
+            {
+              "name": "chat_id",
+              "value": "={{ $json.message ? $json.message.chat.id : $json.callback_query.message.chat.id }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.message ? $json.message.text : '' }}"
+            },
+            {
+              "name": "callback_data",
+              "value": "={{ $json.callback_query ? $json.callback_query.data : '' }}"
+            },
+            {
+              "name": "first_name",
+              "value": "={{ $json.message ? $json.message.from.first_name : $json.callback_query.from.first_name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-normalization-id",
+      "name": "Normalizar Entrada",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT estado_sesion, datos_temporales FROM tecnicos WHERE telegram_id = {{ $json.telegram_id }};",
+        "additionalFields": {}
+      },
+      "id": "db-select-state-id",
+      "name": "Obtener Estado de Sesión",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        460,
+        300
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $node[\"Normalizar Entrada\"].json.text === '/start' ? 'start' : ($node[\"Normalizar Entrada\"].json.callback_data === 'nueva_instalacion' ? 'nueva_instalacion' : ($node[\"Normalizar Entrada\"].json.callback_data === 'cancelar' ? 'cancelar' : 'estado')) }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "start",
+              "output": 0
+            },
+            {
+              "value2": "nueva_instalacion",
+              "output": 1
+            },
+            {
+              "value2": "cancelar",
+              "output": 2
+            },
+            {
+              "value2": "estado",
+              "output": 3
+            }
+          ]
+        }
+      },
+      "id": "switch-main-router-id",
+      "name": "Enrutador Principal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.estado_sesion || 'IDLE' }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "ESPERANDO_CLIENTE",
+              "output": 0
+            },
+            {
+              "value2": "ESPERANDO_PATENTE",
+              "output": 1
+            },
+            {
+              "value2": "ESPERANDO_GPS",
+              "output": 2
+            }
+          ]
+        }
+      },
+      "id": "switch-state-router-id",
+      "name": "Enrutador de Estados",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        840,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO tecnicos (telegram_id, nombre, estado_sesion, datos_temporales) VALUES ({{ $node[\"Normalizar Entrada\"].json.telegram_id }}, '{{ $node[\"Normalizar Entrada\"].json.first_name }}', 'IDLE', '{}') ON CONFLICT (telegram_id) DO UPDATE SET nombre = EXCLUDED.nombre, estado_sesion = 'IDLE', datos_temporales = '{}' RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-start-id",
+      "name": "SQL (Register Start)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        840,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "¡Hola! Soy FieldOps AI, tu asistente de registro de partes de trabajo. ¿Qué vamos a reportar hoy?",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📝 Nueva Instalación",
+                    "additionalFields": {
+                      "callback_data": "nueva_instalacion"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancelar",
+                    "additionalFields": {
+                      "callback_data": "cancelar"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "telegram-welcome-id",
+      "name": "Telegram (Send Welcome)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tecnicos SET estado_sesion = 'ESPERANDO_CLIENTE', datos_temporales = '{}' WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-set-cliente-state-id",
+      "name": "SQL (Set Esperando Cliente)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        840,
+        240
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "Iniciando reporte. Por favor, ingresa el nombre del cliente:",
+        "additionalFields": {}
+      },
+      "id": "telegram-ask-cliente-id",
+      "name": "Telegram (Ask Cliente)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        240
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tecnicos SET estado_sesion = 'IDLE', datos_temporales = '{}' WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-reset-cancel-id",
+      "name": "SQL (Reset Cancel)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        840,
+        380
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "Operación cancelada.",
+        "additionalFields": {}
+      },
+      "id": "telegram-send-cancel-id",
+      "name": "Telegram (Send Cancel)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        380
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tecnicos SET estado_sesion = 'ESPERANDO_PATENTE', datos_temporales = jsonb_build_object('cliente', '{{ $node[\"Normalizar Entrada\"].json.text }}') WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-set-patente-state-id",
+      "name": "SQL (Set Esperando Patente)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        460
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "Cliente guardado. Por favor, ingresa la patente del vehículo:",
+        "additionalFields": {}
+      },
+      "id": "telegram-ask-patente-id",
+      "name": "Telegram (Ask Patente)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        460
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ['coban tk303', 'teltonika fmb920', 'ruptela fm', 'queclink gv300', 'garmin glo2'].includes($node[\"Normalizar Entrada\"].json.text.trim().toLowerCase()) }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "validar-gps-model-id",
+      "name": "Validar Modelo GPS",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tecnicos SET estado_sesion = 'ESPERANDO_GPS', datos_temporales = datos_temporales || jsonb_build_object('patente_vehiculo', '{{ $node[\"Normalizar Entrada\"].json.text }}') WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-set-gps-state-id",
+      "name": "SQL (Set Esperando GPS)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        600
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "Patente guardada. Por favor, ingresa uno de los siguientes modelos de GPS válidos:\n- Coban TK303\n- Teltonika FMB920\n- Ruptela FM\n- Queclink GV300\n- Garmin GLO2",
+        "additionalFields": {}
+      },
+      "id": "telegram-ask-gps-id",
+      "name": "Telegram (Ask GPS)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        600
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "Ese modelo de GPS no me suena. Por favor, ingresa uno válido de la lista:\n- Coban TK303\n- Teltonika FMB920\n- Ruptela FM\n- Queclink GV300\n- Garmin GLO2",
+        "additionalFields": {}
+      },
+      "id": "telegram-invalid-gps-id",
+      "name": "Telegram (Invalid GPS Model)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        740
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO instalaciones (telegram_id, cliente, patente_vehiculo, modelo_gps, fotos_urls) SELECT telegram_id, datos_temporales->>'cliente', datos_temporales->>'patente_vehiculo', '{{ $node[\"Normalizar Entrada\"].json.text }}', '{}' FROM tecnicos WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-insert-instalacion-id",
+      "name": "SQL (Insert Instalación)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        880
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "complete",
+        "model": "gpt-4o-mini",
+        "messages": {
+          "messageValues": [
+            {
+              "role": "user",
+              "message": "=Actúa como un experto en telemetría. Analiza esta instalación: Cliente: {{ $node[\"SQL (Insert Instalación)\"].json.cliente }}, Vehículo: {{ $node[\"SQL (Insert Instalación)\"].json.patente_vehiculo }}, GPS: {{ $node[\"SQL (Insert Instalación)\"].json.modelo_gps }}. Genera un reporte técnico breve y profesional. Si el modelo de GPS parece incompatible o inusual, menciónalo sutilmente."
+            }
+          ]
+        },
+        "simplify": true,
+        "options": {}
+      },
+      "id": "openai-completion-id",
+      "name": "Generar Reporte IA",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        880
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tecnicos SET estado_sesion = 'IDLE', datos_temporales = '{}' WHERE telegram_id = {{ $node[\"Normalizar Entrada\"].json.telegram_id }} RETURNING *;",
+        "additionalFields": {}
+      },
+      "id": "db-reset-final-id",
+      "name": "SQL (Reset State Completion)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        1720,
+        880
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "¡Instalación registrada exitosamente en la base de datos! Muchas gracias.",
+        "additionalFields": {}
+      },
+      "id": "telegram-send-success-id",
+      "name": "Telegram (Send Success)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        1940,
+        880
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $node[\"Normalizar Entrada\"].json.chat_id }}",
+        "text": "={{ $node[\"Generar Reporte IA\"].json.message.content }}",
+        "additionalFields": {}
+      },
+      "id": "telegram-send-ia-report-id",
+      "name": "Telegram (Send IA Report)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        880
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Entrada": {
+      "main": [
+        [
+          {
+            "node": "Obtener Estado de Sesión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener Estado de Sesión": {
+      "main": [
+        [
+          {
+            "node": "Enrutador Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutador Principal": {
+      "main": [
+        [
+          {
+            "node": "SQL (Register Start)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SQL (Set Esperando Cliente)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SQL (Reset Cancel)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enrutador de Estados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutador de Estados": {
+      "main": [
+        [
+          {
+            "node": "SQL (Set Esperando Patente)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SQL (Set Esperando GPS)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validar Modelo GPS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Register Start)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send Welcome)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Set Esperando Cliente)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Ask Cliente)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Reset Cancel)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send Cancel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Set Esperando Patente)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Ask Patente)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Modelo GPS": {
+      "main": [
+        [
+          {
+            "node": "SQL (Insert Instalación)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram (Invalid GPS Model)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Set Esperando GPS)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Ask GPS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Insert Instalación)": {
+      "main": [
+        [
+          {
+            "node": "Generar Reporte IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar Reporte IA": {
+      "main": [
+        [
+          {
+            "node": "SQL (Reset State Completion)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL (Reset State Completion)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram (Send Success)": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send IA Report)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "staticData": null,
+  "meta": {},
+  "pinData": {},
+  "active": false
+}

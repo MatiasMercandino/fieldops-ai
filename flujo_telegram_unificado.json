@@ -1,0 +1,271 @@
+{
+  "name": "Bot de Telegram Unificado (Single Entrypoint)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "cf1c565d-dc2e-4b47-ba8e-908cf6b485d4",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        150,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.message ? 'text' : ($json.callback_query ? 'callback' : 'unknown') }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "text",
+              "output": 0
+            },
+            {
+              "value2": "callback",
+              "output": 1
+            }
+          ]
+        },
+        "routingRules": [
+          {
+            "value2": "text",
+            "output": 0
+          },
+          {
+            "value2": "callback",
+            "output": 1
+          }
+        ]
+      },
+      "id": "d087c2fb-ef0b-4b1f-bc8a-bf9052d9b23a",
+      "name": "Enrutador Principal",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        380,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.message.text }}",
+              "value2": "/start"
+            }
+          ]
+        }
+      },
+      "id": "e987c2fb-ef0b-4b1f-bc8a-bf9052d9b23b",
+      "name": "Switch /start",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        600,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "¡Hola! Soy FieldOps AI, tu asistente de registro de partes de trabajo. ¿Qué vamos a reportar hoy?",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "📝 Nueva Instalación",
+                    "additionalFields": {
+                      "callback_data": "nueva_instalacion"
+                    }
+                  },
+                  {
+                    "text": "❌ Cancelar",
+                    "additionalFields": {
+                      "callback_data": "cancelar"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "a960959c-6b3a-4467-93e1-7a898b69cfc5",
+      "name": "Telegram (Send Welcome)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        820,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{ $json.callback_query.data }}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "nueva_instalacion",
+              "output": 0
+            },
+            {
+              "value2": "cancelar",
+              "output": 1
+            }
+          ]
+        },
+        "routingRules": [
+          {
+            "value2": "nueva_instalacion",
+            "output": 0
+          },
+          {
+            "value2": "cancelar",
+            "output": 1
+          }
+        ]
+      },
+      "id": "d087c2fb-ef0b-4b1f-bc8a-bf9052d9b23b",
+      "name": "Switch Callback Data",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [
+        600,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.callback_query.message.chat.id }}",
+        "text": "Iniciando reporte. Por favor, ingresa el nombre del cliente:",
+        "additionalFields": {}
+      },
+      "id": "c960959c-6b3a-4467-93e1-7a898b69cfc5",
+      "name": "Telegram (New Installation)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        860,
+        360
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.callback_query.message.chat.id }}",
+        "text": "Operación cancelada.",
+        "additionalFields": {}
+      },
+      "id": "b960959c-6b3a-4467-93e1-7a898b69cfc5",
+      "name": "Telegram (Cancel)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        860,
+        500
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Enrutador Principal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutador Principal": {
+      "main": [
+        [
+          {
+            "node": "Switch /start",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch Callback Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch /start": {
+      "main": [
+        [
+          {
+            "node": "Telegram (Send Welcome)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Callback Data": {
+      "main": [
+        [
+          {
+            "node": "Telegram (New Installation)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram (Cancel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "staticData": null,
+  "meta": {},
+  "pinData": {},
+  "active": false
+}
